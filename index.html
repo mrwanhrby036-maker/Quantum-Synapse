@@ -1,57 +1,92 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quantum Synapse</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600&amp;display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="description" content="حوّل صورك إلى ملف PDF بسهولة وبشكل آمن من متصفحك، بدون رفع أي ملفات.">
+  <title>صورة إلى PDF — حوّل صورك بسهولة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Tajawal:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div id="instructions-container" class="glass-panel">
-        <div id="instruction-title">Quantum Synapse</div>
-        <div class="instruction-text">Click to send energy pulses.<br>Drag to explore the structure.</div>
-    </div>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="صورة إلى PDF - الرئيسية">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="3.5" width="16" height="21" rx="3"/><path d="M11 10h5M11 14h5M11 18h2"/><path d="M18 21.5h8a2 2 0 0 1 2 2v4H12v-4a2 2 0 0 1 2-2h1"/><path d="m17 24 3-3 3 3"/></svg></span>
+      <span class="brand-name">صورة <span>إلى</span> PDF</span>
+    </a>
+    <div class="topbar-note"><span class="secure-dot"></span> مجاني · آمن · بدون تسجيل</div>
+  </header>
 
-    <div id="theme-selector" class="glass-panel">
-        <div style="flex: 1;">
-            <div id="theme-selector-title">Crystal Theme</div>
-            <div class="theme-grid">
-                <button class="theme-button active" id="theme-1" data-theme="0" aria-label="Purple Nebula"></button>
-                <button class="theme-button" id="theme-2" data-theme="1" aria-label="Sunset Fire"></button>
-                <button class="theme-button" id="theme-3" data-theme="2" aria-label="Ocean Aurora"></button>
-            </div>
+  <main id="top">
+    <section class="hero">
+      <div class="eyebrow"><span class="sparkle">✳</span> أداة بسيطة لملفاتك اليومية</div>
+      <h1>صورك، في ملف <span>PDF واحد.</span></h1>
+      <p class="hero-copy">اختَر صورك، رتّبها بالطريقة اللي تحبها، وحمّل ملف PDF جاهز في ثوانٍ.</p>
+      <div class="trust-line"><span class="lock-icon" aria-hidden="true">⌑</span> صورك لا تغادر جهازك — التحويل يتم بالكامل في متصفحك</div>
+    </section>
+
+    <section class="workspace" aria-label="أداة تحويل الصور إلى PDF">
+      <div class="panel upload-panel">
+        <div class="panel-heading">
+          <div><span class="step-label">الخطوة ١</span><h2>أضف صورك</h2></div>
+          <span class="file-counter" id="fileCounter">٠ صور</span>
         </div>
-        
-        <div id="density-controls" style="flex: 1;">
-            <div class="density-label">
-                <span>Density</span>
-                <span id="density-value">100%</span>
-            </div>
-            <input type="range" min="30" max="100" value="100" class="density-slider" id="density-slider"
-                   aria-label="Network Density">
+        <input id="fileInput" class="visually-hidden" type="file" accept="image/*" multiple>
+        <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="اختَر الصور أو اسحبها إلى هنا">
+          <div class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48"><rect x="7" y="8" width="34" height="32" rx="7"/><circle cx="18" cy="19" r="3.5"/><path d="m10 34 10-10 7 7 5-5 7 8"/><path d="M24 3v12m-5-7 5-5 5 5" class="upload-arrow"/></svg>
+          </div>
+          <h3>اسحب الصور وأفلتها هنا</h3>
+          <p>أو <button class="text-button" id="browseButton" type="button">تصفّح الملفات</button> من جهازك</p>
+          <span class="format-note">JPG · PNG · WEBP · GIF وغيرها من الصور</span>
         </div>
-    </div>
+        <div id="imageSection" class="image-section" hidden>
+          <div class="list-heading"><span>الصور المختارة</span><button id="clearButton" class="clear-button" type="button">إزالة الكل</button></div>
+          <div id="imageList" class="image-list" aria-live="polite"></div>
+        </div>
+      </div>
 
-    <div id="control-buttons">
-        <button id="change-formation-btn" class="control-button"><span>Morph</span></button>
-        <button id="pause-play-btn" class="control-button"><span>Freeze</span></button>
-        <button id="reset-camera-btn" class="control-button"><span>Reset</span></button>
-    </div>
+      <aside class="panel settings-panel">
+        <div class="panel-heading settings-heading">
+          <div><span class="step-label">الخطوة ٢</span><h2>إعدادات الملف</h2></div>
+          <span class="settings-glyph" aria-hidden="true">☷</span>
+        </div>
+        <label class="field-label" for="pageSize">حجم الصفحة</label>
+        <div class="select-wrap"><select id="pageSize"><option value="a4">A4 — الأكثر شيوعًا</option><option value="letter">Letter — أمريكي</option><option value="fit">ملاءمة حجم الصورة</option></select><span class="select-chevron" aria-hidden="true">⌄</span></div>
+        <label class="field-label" for="orientation">اتجاه الصفحة</label>
+        <div class="orientation-picker" role="group" aria-label="اتجاه الصفحة">
+          <button type="button" class="orientation-option active" data-orientation="auto" aria-pressed="true"><span class="orientation-icon auto-icon">↗</span><span>تلقائي</span></button>
+          <button type="button" class="orientation-option" data-orientation="portrait" aria-pressed="false"><span class="orientation-icon portrait-icon"></span><span>طولي</span></button>
+          <button type="button" class="orientation-option" data-orientation="landscape" aria-pressed="false"><span class="orientation-icon landscape-icon"></span><span>عرضي</span></button>
+        </div>
+        <div class="margin-row"><label class="field-label" for="margin">الهامش</label><span id="marginValue" class="margin-value">١٠ مم</span></div>
+        <input id="margin" class="range-input" type="range" min="0" max="25" value="10" aria-label="الهامش بالملليمتر">
+        <div class="range-ends"><span>بدون</span><span>واسع</span></div>
 
-    <canvas id="neural-network-canvas"></canvas>
+        <button id="convertButton" class="convert-button" type="button" disabled>
+          <span class="button-content"><span>حوّل إلى PDF</span><span class="button-arrow" aria-hidden="true">←</span></span>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+        <p id="statusMessage" class="status-message" role="status" aria-live="polite">أضف صورة واحدة على الأقل للبدء</p>
+        <div class="privacy-card"><span class="privacy-icon" aria-hidden="true">⌑</span><p><strong>خصوصيتك أولويتنا</strong><br>لا يتم رفع صورك إلى أي خادم. كل شيء يبقى على جهازك.</p><span class="privacy-check" aria-hidden="true">✓</span></div>
+      </aside>
+    </section>
 
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
-        }
-    }
-    </script>
-
-    <script type="module" src="main.js"></script>
+    <section class="how-it-works" aria-label="طريقة الاستخدام">
+      <div class="how-title"><span class="tiny-sparkle">✳</span> ثلاث خطوات وبس</div>
+      <div class="steps">
+        <div class="mini-step"><span class="mini-number">01</span><div><strong>اختَر الصور</strong><p>أضف صورة أو أكثر من جهازك</p></div></div>
+        <span class="step-divider" aria-hidden="true"></span>
+        <div class="mini-step"><span class="mini-number">02</span><div><strong>رتّب واضبط</strong><p>اسحب لترتيب صورك واختر الإعدادات</p></div></div>
+        <span class="step-divider" aria-hidden="true"></span>
+        <div class="mini-step"><span class="mini-number">03</span><div><strong>حمّل ملفك</strong><p>ملف PDF جاهز بضغطة واحدة</p></div></div>
+      </div>
+    </section>
+  </main>
+  <footer><span>صُنع ليجعل يومك أسهل <span class="heart">♥</span></span><span>ملفاتك خاصة بك، دائمًا.</span></footer>
+  <script src="main.js"></script>
 </body>
 </html>
