@@ -1,219 +1,362 @@
-// main.js
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+(() => {
+  const input = document.querySelector('#fileInput');
+  const dropzone = document.querySelector('#dropzone');
+  const browseButton = document.querySelector('#browseButton');
+  const imageList = document.querySelector('#imageList');
+  const imageSection = document.querySelector('#imageSection');
+  const counter = document.querySelector('#fileCounter');
+  const clearButton = document.querySelector('#clearButton');
+  const convertButton = document.querySelector('#convertButton');
+  const statusMessage = document.querySelector('#statusMessage');
+  const pageSizeSelect = document.querySelector('#pageSize');
+  const marginInput = document.querySelector('#margin');
+  const marginValue = document.querySelector('#marginValue');
+  const orientationButtons = [...document.querySelectorAll('.orientation-option')];
+  const arabicDigits = new Intl.NumberFormat('ar-EG');
+  let images = [];
+  let orientation = 'auto';
+  let dragIndex = null;
+  let isConverting = false;
 
-import { config, colorPalettes, pulseUniforms } from './config.js';
-import { createStarfield } from './starfield.js';
-import { createNetworkVisualization, updateTheme } from './visualization.js';
+  const formatSize = bytes => bytes < 1024 * 1024
+    ? `${(bytes / 1024).toFixed(0)} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-// Make scene accessible globally for visualization.js
-window.scene = null;
+  function setStatus(message, kind = '') {
+    statusMessage.textContent = message;
+    statusMessage.className = `status-message${kind ? ` ${kind}` : ''}`;
+  }
 
-const scene = new THREE.Scene();
-window.scene = scene;
-scene.fog = new THREE.FogExp2(0x000000, 0.002);
+  function render() {
+    imageSection.hidden = images.length === 0;
+    counter.textContent = `${arabicDigits.format(images.length)} ${images.length === 1 ? 'صورة' : 'صور'}`;
+    convertButton.disabled = images.length === 0 || isConverting;
+    imageList.replaceChildren();
 
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 8, 28);
-
-const canvasElement = document.getElementById('neural-network-canvas');
-const renderer = new THREE.WebGLRenderer({
-    canvas: canvasElement,
-    antialias: true,
-    powerPreference: "high-performance"
-});
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setClearColor(0x000000);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-// Create starfield
-const starField = createStarfield();
-scene.add(starField);
-
-// OrbitControls
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.05;
-controls.rotateSpeed = 0.6;
-controls.minDistance = 8;
-controls.maxDistance = 80;
-controls.autoRotate = true;
-controls.autoRotateSpeed = 0.2;
-controls.enablePan = false;
-
-// Post-processing
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-
-const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
-    1.8, 0.6, 0.7
-);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
-
-// Raycaster & Interaction
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-const interactionPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-const interactionPoint = new THREE.Vector3();
-let lastPulseIndex = 0;
-
-function triggerPulse(clientX, clientY) {
-    pointer.x = (clientX / window.innerWidth) * 2 - 1;
-    pointer.y = -(clientY / window.innerHeight) * 2 + 1;
-
-    raycaster.setFromCamera(pointer, camera);
-    interactionPlane.normal.copy(camera.position).normalize();
-    interactionPlane.constant = -interactionPlane.normal.dot(camera.position) + camera.position.length() * 0.5;
-
-    if (raycaster.ray.intersectPlane(interactionPlane, interactionPoint)) {
-        const time = clock.getElapsedTime();
-
-        const nodesMesh = window.nodesMesh;
-        const connectionsMesh = window.connectionsMesh;
-
-        if (nodesMesh && connectionsMesh) {
-            lastPulseIndex = (lastPulseIndex + 1) % 3;
-
-            nodesMesh.material.uniforms.uPulsePositions.value[lastPulseIndex].copy(interactionPoint);
-            nodesMesh.material.uniforms.uPulseTimes.value[lastPulseIndex] = time;
-
-            connectionsMesh.material.uniforms.uPulsePositions.value[lastPulseIndex].copy(interactionPoint);
-            connectionsMesh.material.uniforms.uPulseTimes.value[lastPulseIndex] = time;
-
-            const palette = colorPalettes[config.activePaletteIndex];
-            const randomColor = palette[Math.floor(Math.random() * palette.length)];
-
-            nodesMesh.material.uniforms.uPulseColors.value[lastPulseIndex].copy(randomColor);
-            connectionsMesh.material.uniforms.uPulseColors.value[lastPulseIndex].copy(randomColor);
+    images.forEach((image, index) => {
+      const item = document.createElement('div');
+      item.className = 'image-item';
+      item.draggable = true;
+      item.dataset.index = String(index);
+      item.addEventListener('dragstart', event => {
+        dragIndex = index;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(index));
+        requestAnimationFrame(() => item.classList.add('dragging'));
+      });
+      item.addEventListener('dragend', () => {
+        dragIndex = null;
+        item.classList.remove('dragging');
+        imageList.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+      });
+      item.addEventListener('dragover', event => {
+        if (dragIndex === null) return;
+        event.preventDefault();
+        item.classList.add('drag-over');
+      });
+      item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+      item.addEventListener('drop', event => {
+        event.preventDefault();
+        const from = dragIndex ?? Number(event.dataTransfer.getData('text/plain'));
+        if (!Number.isNaN(from) && from !== index) {
+          const [moved] = images.splice(from, 1);
+          images.splice(index, 0, moved);
+          render();
         }
-    }
-}
+      });
 
-// Event Listeners
-canvasElement.addEventListener('click', (e) => {
-    if (e.target.closest('.glass-panel, #control-buttons')) return;
-    if (!config.paused) triggerPulse(e.clientX, e.clientY);
-});
+      const thumb = document.createElement('img');
+      thumb.className = 'thumb';
+      thumb.src = image.url;
+      thumb.alt = '';
+      const meta = document.createElement('div');
+      meta.className = 'image-meta';
+      const name = document.createElement('span');
+      name.className = 'image-name';
+      name.textContent = image.file.name;
+      name.title = image.file.name;
+      const size = document.createElement('span');
+      size.className = 'image-size';
+      size.textContent = `${formatSize(image.file.size)} · ${arabicDigits.format(image.width)} × ${arabicDigits.format(image.height)}`;
+      meta.append(name, size);
 
-canvasElement.addEventListener('touchstart', (e) => {
-    if (e.target.closest('.glass-panel, #control-buttons')) return;
-    e.preventDefault();
-    if (e.touches.length > 0 && !config.paused) {
-        triggerPulse(e.touches[0].clientX, e.touches[0].clientY);
-    }
-}, { passive: false });
-
-// Theme Buttons
-const themeButtons = document.querySelectorAll('.theme-button');
-themeButtons.forEach(btn => {
-    btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const idx = parseInt(btn.dataset.theme, 10);
-        updateTheme(idx);
-        themeButtons.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+      const actions = document.createElement('div');
+      actions.className = 'item-actions';
+      const up = makeAction('↑', 'تحريك لأعلى', index === 0, () => moveImage(index, -1));
+      const down = makeAction('↓', 'تحريك لأسفل', index === images.length - 1, () => moveImage(index, 1));
+      const remove = makeAction('×', `إزالة ${image.file.name}`, false, () => removeImage(index));
+      remove.classList.add('remove');
+      actions.append(up, down, remove);
+      item.append(thumb, meta, actions);
+      imageList.append(item);
     });
-});
 
-// Density Slider
-const densitySlider = document.getElementById('density-slider');
-const densityValue = document.getElementById('density-value');
-let densityTimeout;
+    if (images.length === 0 && !isConverting) setStatus('أضف صورة واحدة على الأقل للبدء');
+    else if (images.length > 0 && !isConverting && !statusMessage.classList.contains('success')) {
+      setStatus(`جاهز لتحويل ${arabicDigits.format(images.length)} ${images.length === 1 ? 'صورة' : 'صور'}`);
+    }
+  }
 
-densitySlider.addEventListener('input', (e) => {
-    e.stopPropagation();
-    const val = parseInt(densitySlider.value, 10);
-    config.densityFactor = val / 100;
-    densityValue.textContent = `${val}%`;
+  function makeAction(symbol, label, disabled, handler) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'icon-button';
+    button.textContent = symbol;
+    button.setAttribute('aria-label', label);
+    button.disabled = disabled;
+    button.addEventListener('click', handler);
+    return button;
+  }
 
-    clearTimeout(densityTimeout);
-    densityTimeout = setTimeout(() => {
-        createNetworkVisualization(config.currentFormation, config.densityFactor);
-    }, 400);
-});
+  function moveImage(index, direction) {
+    const target = index + direction;
+    if (target < 0 || target >= images.length) return;
+    [images[index], images[target]] = [images[target], images[index]];
+    render();
+  }
 
-// Control Buttons
-const changeFormationBtn = document.getElementById('change-formation-btn');
-const pausePlayBtn = document.getElementById('pause-play-btn');
-const resetCameraBtn = document.getElementById('reset-camera-btn');
+  function removeImage(index) {
+    URL.revokeObjectURL(images[index].url);
+    images.splice(index, 1);
+    setStatus(images.length ? `تمت إزالة الصورة. بقيت ${arabicDigits.format(images.length)} صور.` : 'أضف صورة واحدة على الأقل للبدء');
+    render();
+  }
 
-changeFormationBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    config.currentFormation = (config.currentFormation + 1) % config.numFormations;
-    createNetworkVisualization(config.currentFormation, config.densityFactor);
-    controls.autoRotate = false;
-    setTimeout(() => { controls.autoRotate = true; }, 2500);
-});
-
-pausePlayBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    config.paused = !config.paused;
-    pausePlayBtn.querySelector('span').textContent = config.paused ? 'Play' : 'Freeze';
-    controls.autoRotate = !config.paused;
-});
-
-resetCameraBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    controls.reset();
-    controls.autoRotate = false;
-    setTimeout(() => { controls.autoRotate = true; }, 2000);
-});
-
-// Clock & Animation
-const clock = new THREE.Clock();
-
-function animate() {
-    requestAnimationFrame(animate);
-    const t = clock.getElapsedTime();
-
-    if (!config.paused) {
-        const nodesMesh = window.nodesMesh;
-        const connectionsMesh = window.connectionsMesh;
-
-        if (nodesMesh) {
-            nodesMesh.material.uniforms.uTime.value = t;
-            nodesMesh.rotation.y = Math.sin(t * 0.04) * 0.05;
-        }
-        if (connectionsMesh) {
-            connectionsMesh.material.uniforms.uTime.value = t;
-            connectionsMesh.rotation.y = Math.sin(t * 0.04) * 0.05;
-        }
+  async function addFiles(fileList) {
+    const files = [...fileList];
+    const accepted = files.filter(file => file.type.startsWith('image/'));
+    const rejected = files.length - accepted.length;
+    if (rejected) setStatus(`تم تجاهل ${arabicDigits.format(rejected)} ملف غير صوري.`, 'error');
+    if (!accepted.length) {
+      if (!rejected) setStatus('لم يتم اختيار أي صور.', 'error');
+      return;
     }
 
-    starField.rotation.y += 0.0002;
-    starField.material.uniforms.uTime.value = t;
+    setStatus('جارٍ تجهيز الصور…');
+    const results = await Promise.allSettled(accepted.map(async file => {
+      const url = URL.createObjectURL(file);
+      try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        if (!image.naturalWidth || !image.naturalHeight) throw new Error('صورة غير صالحة');
+        return { file, url, width: image.naturalWidth, height: image.naturalHeight };
+      } catch (error) {
+        URL.revokeObjectURL(url);
+        throw error;
+      }
+    }));
 
-    controls.update();
-    composer.render();
-}
+    let failures = 0;
+    for (const result of results) {
+      if (result.status === 'fulfilled') images.push(result.value);
+      else failures++;
+    }
+    render();
+    if (failures) setStatus(`تعذّر فتح ${arabicDigits.format(failures)} من الصور المختارة.`, 'error');
+    else if (rejected) setStatus(`تمت إضافة الصور. تم تجاهل ${arabicDigits.format(rejected)} ملف غير صوري.`, 'error');
+    else setStatus(`تمت إضافة ${arabicDigits.format(accepted.length)} ${accepted.length === 1 ? 'صورة' : 'صور'} بنجاح.`, 'success');
+  }
 
-function onWindowResize() {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    composer.setSize(window.innerWidth, window.innerHeight);
-    bloomPass.resolution.set(window.innerWidth, window.innerHeight);
-}
+  browseButton.addEventListener('click', event => {
+    event.stopPropagation();
+    input.click();
+  });
+  dropzone.addEventListener('click', event => {
+    if (event.target !== browseButton) input.click();
+  });
+  dropzone.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      input.click();
+    }
+  });
+  input.addEventListener('change', async () => {
+    await addFiles(input.files);
+    input.value = '';
+  });
+  ['dragenter', 'dragover'].forEach(type => dropzone.addEventListener(type, event => {
+    event.preventDefault();
+    dropzone.classList.add('dragging');
+  }));
+  ['dragleave', 'drop'].forEach(type => dropzone.addEventListener(type, event => {
+    event.preventDefault();
+    dropzone.classList.remove('dragging');
+  }));
+  dropzone.addEventListener('drop', event => {
+    if (event.dataTransfer?.files) addFiles(event.dataTransfer.files);
+  });
+  clearButton.addEventListener('click', () => {
+    images.forEach(image => URL.revokeObjectURL(image.url));
+    images = [];
+    setStatus('تمت إزالة جميع الصور.');
+    render();
+  });
 
-window.addEventListener('resize', onWindowResize);
+  orientationButtons.forEach(button => button.addEventListener('click', () => {
+    orientation = button.dataset.orientation;
+    orientationButtons.forEach(option => {
+      const active = option === button;
+      option.classList.toggle('active', active);
+      option.setAttribute('aria-pressed', String(active));
+    });
+  }));
 
-// Initialize
-function init() {
-    createNetworkVisualization(config.currentFormation, config.densityFactor);
+  marginInput.addEventListener('input', () => {
+    const value = Number(marginInput.value);
+    marginValue.textContent = `${arabicDigits.format(value)} مم`;
+    const percent = ((value - Number(marginInput.min)) / (Number(marginInput.max) - Number(marginInput.min))) * 100;
+    marginInput.style.background = `linear-gradient(to left,#6d5ce8 0%,#6d5ce8 ${percent}%,#ececf3 ${percent}%,#ececf3 100%)`;
+  });
 
-    // Set initial active theme button
-    document.querySelectorAll('.theme-button').forEach(b => b.classList.remove('active'));
-    document.querySelector(`.theme-button[data-theme="${config.activePaletteIndex}"]`).classList.add('active');
+  function mmToPt(mm) { return mm * 72 / 25.4; }
 
-    animate();
-}
+  function canvasToJpeg(image, maxDimension = 4200) {
+    const scale = Math.min(1, maxDimension / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('تعذّر تجهيز الصورة في هذا المتصفح.');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const outputWidth = canvas.width;
+    const outputHeight = canvas.height;
+    return new Promise((resolve, reject) => canvas.toBlob(blob => {
+      canvas.width = 1;
+      canvas.height = 1;
+      if (!blob) reject(new Error('تعذّر تحويل إحدى الصور.'));
+      else resolve({ blob, width: outputWidth, height: outputHeight });
+    }, 'image/jpeg', 0.92));
+  }
 
-// Start everything
-init();
+  function concatBytes(parts) {
+    const length = parts.reduce((sum, part) => sum + part.length, 0);
+    const result = new Uint8Array(length);
+    let offset = 0;
+    for (const part of parts) {
+      result.set(part, offset);
+      offset += part.length;
+    }
+    return result;
+  }
+
+  function ascii(text) { return new TextEncoder().encode(text); }
+
+  async function makePdf(imageItems) {
+    const pageSpecs = [];
+    for (const item of imageItems) {
+      const jpeg = await canvasToJpeg(item.image);
+      const jpegBytes = new Uint8Array(await jpeg.blob.arrayBuffer());
+      const value = pageSizeSelect.value;
+      let pageWidth, pageHeight;
+      if (value === 'fit') {
+        pageWidth = item.image.width;
+        pageHeight = item.image.height;
+      } else {
+        [pageWidth, pageHeight] = value === 'letter' ? [612, 792] : [595.28, 841.89];
+        if (orientation === 'auto') {
+          const isLandscape = item.image.width > item.image.height;
+          if (isLandscape) [pageWidth, pageHeight] = [pageHeight, pageWidth];
+        } else if ((orientation === 'landscape') !== (pageWidth > pageHeight)) {
+          [pageWidth, pageHeight] = [pageHeight, pageWidth];
+        }
+      }
+      const margin = value === 'fit' ? 0 : mmToPt(Number(marginInput.value));
+      const pageMarginX = Math.min(margin, pageWidth / 2 - 1);
+      const pageMarginY = Math.min(margin, pageHeight / 2 - 1);
+      const availableWidth = pageWidth - pageMarginX * 2;
+      const availableHeight = pageHeight - pageMarginY * 2;
+      const scale = Math.min(availableWidth / item.image.width, availableHeight / item.image.height);
+      const drawWidth = item.image.width * scale;
+      const drawHeight = item.image.height * scale;
+      const x = (pageWidth - drawWidth) / 2;
+      const y = (pageHeight - drawHeight) / 2;
+      pageSpecs.push({ jpegBytes, pixelWidth: jpeg.width, pixelHeight: jpeg.height, pageWidth, pageHeight, x, y, drawWidth, drawHeight });
+    }
+
+    const objectCount = 2 + pageSpecs.length * 3;
+    const objects = new Array(objectCount + 1);
+    objects[1] = ascii('<< /Type /Catalog /Pages 2 0 R >>');
+    const pageRefs = pageSpecs.map((_, index) => `${3 + index * 3} 0 R`).join(' ');
+    objects[2] = ascii(`<< /Type /Pages /Kids [${pageRefs}] /Count ${pageSpecs.length} >>`);
+
+    pageSpecs.forEach((page, index) => {
+      const pageId = 3 + index * 3;
+      const imageId = pageId + 1;
+      const contentId = pageId + 2;
+      objects[pageId] = ascii(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${page.pageWidth.toFixed(3)} ${page.pageHeight.toFixed(3)}] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+      objects[imageId] = { stream: page.jpegBytes, dictionary: `<< /Type /XObject /Subtype /Image /Width ${page.pixelWidth} /Height ${page.pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpegBytes.length} >>` };
+      const content = `q\n${page.drawWidth.toFixed(3)} 0 0 ${page.drawHeight.toFixed(3)} ${page.x.toFixed(3)} ${page.y.toFixed(3)} cm\n/Im0 Do\nQ\n`;
+      const contentBytes = ascii(content);
+      objects[contentId] = { stream: contentBytes, dictionary: `<< /Length ${contentBytes.length} >>` };
+    });
+
+    const chunks = [ascii('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')];
+    const offsets = new Array(objectCount + 1).fill(0);
+    let position = chunks[0].length;
+    for (let id = 1; id <= objectCount; id++) {
+      offsets[id] = position;
+      const object = objects[id];
+      const head = ascii(`${id} 0 obj\n`);
+      chunks.push(head);
+      position += head.length;
+      if (object.stream) {
+        const before = ascii(`${object.dictionary}\nstream\n`);
+        const after = ascii('\nendstream');
+        chunks.push(before, object.stream, after);
+        position += before.length + object.stream.length + after.length;
+      } else {
+        const body = concatBytes([object, ascii('\n')]);
+        chunks.push(body);
+        position += body.length;
+      }
+      const end = ascii('\nendobj\n');
+      chunks.push(end);
+      position += end.length;
+    }
+    const xrefOffset = position;
+    let xref = `xref\n0 ${objectCount + 1}\n0000000000 65535 f \n`;
+    for (let id = 1; id <= objectCount; id++) xref += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`;
+    const trailer = `trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+    chunks.push(ascii(xref + trailer));
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  convertButton.addEventListener('click', async () => {
+    if (!images.length || isConverting) return;
+    isConverting = true;
+    convertButton.classList.add('loading');
+    convertButton.disabled = true;
+    setStatus(`جارٍ تجهيز ${arabicDigits.format(images.length)} ${images.length === 1 ? 'صفحة' : 'صفحات'}…`);
+    try {
+      const decoded = await Promise.all(images.map(async item => {
+        const image = new Image();
+        image.src = item.url;
+        await image.decode();
+        return { ...item, image };
+      }));
+      const pdf = await makePdf(decoded);
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `صور-${new Date().toISOString().slice(0, 10)}.pdf`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setStatus(`تم إنشاء ملف PDF بنجاح · ${formatSize(pdf.size)}`, 'success');
+    } catch (error) {
+      console.error(error);
+      setStatus(error instanceof Error ? error.message : 'حدث خطأ أثناء إنشاء الملف. حاول مرة أخرى.', 'error');
+    } finally {
+      isConverting = false;
+      convertButton.classList.remove('loading');
+      render();
+    }
+  });
+
+  window.addEventListener('beforeunload', () => images.forEach(image => URL.revokeObjectURL(image.url)));
+  render();
+})();
